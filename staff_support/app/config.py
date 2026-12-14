@@ -42,6 +42,15 @@ class Settings:
     # 評価で不合格・要修正のとき、指摘を渡して再生成する最大回数
     max_revisions: int = field(default_factory=lambda: int(os.getenv("MAX_REVISIONS", "1")))
 
+    # --- 行動方針案（OOA）の多数決提案 ---
+    # "デプロイ名:重視する視点" をカンマ区切りで。既定は3モデル×3視点
+    ooa_panel: str = field(
+        default_factory=lambda: os.getenv(
+            "OOA_PANEL", "gpt-5.6-sol:確実性・安全重視,gpt-5.6-terra:迅速性重視,gpt-5.6-luna:資源効率・持続性重視"
+        )
+    )
+    ooa_options_per_ai: int = field(default_factory=lambda: int(os.getenv("OOA_OPTIONS_PER_AI", "2")))
+
     qdrant_url: str = field(default_factory=lambda: os.getenv("QDRANT_URL", "http://qdrant:6333"))
     qdrant_collection: str = field(default_factory=lambda: os.getenv("QDRANT_COLLECTION", "gyomu"))
 

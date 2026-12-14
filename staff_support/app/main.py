@@ -22,6 +22,7 @@ from .documents import load_docs
 from .embeddings import Embedder, get_embedder
 from .ingest import ingest
 from .matcher import match_gyomu
+from .ooa import run_ooa
 from .staff import run_staff_support
 from .vectorstore import VectorStore, make_client
 
@@ -180,6 +181,30 @@ def api_match(req: MatchRequest):
         "below_threshold": [asdict(m) for m in all_matches if m not in relevant],
         "min_score": _min_score(),
     }
+
+
+@app.post("/api/ooa")
+def api_ooa(req: StaffRequest):
+    """行動方針案（OOA）: 3つのAIが並列に案を出し、相互の順位投票で候補順を決める。"""
+    prev_user = next((t.content for t in reversed(req.history) if t.role == "user"), "")
+    relevant, _ = _matches(f"{prev_user}\n{req.request}".strip(), req.top_k)
+    docs = {d.id: d for d in load_docs(state.settings.gyomu_data_dir)}
+    try:
+        result = run_ooa(
+            state.settings,
+            req.request,
+            relevant,
+            docs,
+            points=[p.model_dump() for p in req.points],
+            map_state=req.map_state.model_dump() if req.map_state else None,
+        )
+    except AzureConfigError as e:
+        raise HTTPException(503, str(e)) from e
+    except OpenAIError as e:
+        raise HTTPException(502, f"GPTの呼び出しに失敗しました: {e}") from e
+    except ValueError as e:
+        raise HTTPException(500, str(e)) from e
+    return {**result, "retrieved": [asdict(m) for m in relevant]}
 
 
 @app.post("/api/staff-support")

@@ -25,6 +25,10 @@
     <div id="composer">
       <div id="points" hidden></div>
       <textarea id="req" rows="3" placeholder="例: 〇〇駅付近で大規模停電が発生。庁舎への影響と対応を検討せよ"></textarea>
+      <div class="row mode" role="radiogroup" aria-label="依頼の種類">
+        <label><input type="radio" name="mode" value="staff" checked> 幕僚に相談</label>
+        <label title="3つのAIが並列に行動方針案を出し、相互の順位投票で候補順を決めます"><input type="radio" name="mode" value="ooa"> 行動方針案（3AI多数決）</label>
+      </div>
       <div class="row">
         <button id="pick" type="button" class="ghost" aria-pressed="false" title="地図をクリックして地点を指定">📍 地点を指定</button>
         <button id="reset" type="button" class="ghost" title="対話と地図をリセット">新しい対話</button>

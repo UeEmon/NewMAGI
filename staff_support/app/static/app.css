@@ -58,3 +58,18 @@ body.picking #globe { cursor: crosshair; }
 .eval-ng { background: #fdecec; color: #b42318; }
 .eval ul { color: var(--fg); }
 header .admin-link { font-size: 12px; color: var(--accent); white-space: nowrap; }
+
+.row.mode { font-size: 12px; color: var(--muted); margin: 0 0 6px; gap: 14px; }
+.row.mode label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.ooa-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.coa { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; background: #fff; }
+.coa.top { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.coa .title { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.coa .pos { font-weight: 700; font-size: 15px; color: var(--accent); }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #e6f6ec; color: #18794e; }
+.badge.split { background: #fff4d6; color: #8a5a00; }
+.votes { font-size: 12px; color: var(--muted); margin: 2px 0; }
+.votes b { color: var(--fg); }
+.bar-wrap { height: 6px; background: var(--bg); border-radius: 3px; margin: 4px 0; }
+.bar-fill { height: 6px; background: var(--accent); border-radius: 3px; }
+.coa button.show-map { padding: 3px 8px; font-size: 12px; }

@@ -371,6 +371,65 @@ function summarizeForHistory(a) {
   });
 }
 
+// ---------------------------------------------------------------- 行動方針案（3AI多数決）
+
+function renderOoa(data, idx) {
+  const maxBorda = Math.max(1, ...data.candidates.map((c) => c.borda));
+  const ev = data.evaluation;
+  const head = `
+    <div class="ooa-head">
+      ${data.panel.map((p) => `${esc(p.name)}＝${esc(p.deployment)}（${esc(p.perspective)}）`).join("／")}<br>
+      案出し ${(data.timing_ms.propose / 1000).toFixed(1)}秒・投票 ${(data.timing_ms.vote / 1000).toFixed(1)}秒（各AIが並列に実行）
+    </div>
+    <div class="eval eval-${{ 合格: "ok", 要修正: "warn", 不合格: "ng" }[ev.verdict] || "warn"}">
+      決定方法: <b>${esc(data.consensus)}</b> ／ 評価AI: <b>${esc(ev.verdict)}</b>・根拠性 ${esc(ev.grounding_score)}点
+      ${ev.issues.length ? `<details${ev.verdict !== "合格" ? " open" : ""}><summary>指摘 ${ev.issues.length} 件</summary>${list(ev.issues, (i) => `[${esc(i.severity)}] ${esc(i.problem)}`)}</details>` : ""}
+    </div>`;
+  const cards = data.candidates
+    .map((c, i) => {
+      const badge = c.majority_first
+        ? `<span class="badge">${c.first_votes === data.panel.length ? "全員一致で1位" : `多数決1位（${c.first_votes}/${data.panel.length}票）`}</span>`
+        : c.first_votes
+          ? `<span class="badge split">1位票 ${c.first_votes}</span>`
+          : "";
+      return `<div class="coa${i === 0 ? " top" : ""}">
+        <div class="title"><span class="pos">第${c.position}案</span><b>${esc(c.title)}</b>${badge}</div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:${(c.borda / maxBorda) * 100}%"></div></div>
+        <div class="votes">得点 <b>${c.borda}</b>・平均順位 ${c.mean_rank} ／ ${c.votes.map((v) => `${esc(v.voter)}: <b>${v.rank}位</b>`).join("・")} ／ 起案 ${esc(c.proposer)}（${esc(c.perspective)}）</div>
+        <p>${esc(c.concept)}</p>
+        <details${i === 0 ? " open" : ""}><summary>手順・利点・欠点・リスク・投票理由</summary>
+          <h3>手順</h3>${list(c.steps, esc, true)}
+          <h3>利点</h3>${list(c.advantages)}<h3>欠点</h3>${list(c.disadvantages)}<h3>リスク</h3>${list(c.risks)}
+          <h3>所要</h3><p>${esc(c.resources)}${c.time_estimate ? "・" + esc(c.time_estimate) : ""}</p>
+          <h3>投票理由</h3>${list(c.votes.filter((v) => v.reason), (v) => `${esc(v.voter)}（${v.rank}位）: ${esc(v.reason)}`)}
+        </details>
+        ${c.map_features.length ? `<button type="button" class="ghost show-map" data-ooa="${idx}" data-pos="${i}">地図に表示</button>` : ""}
+      </div>`;
+    })
+    .join("");
+  return head + cards;
+}
+
+const ooaResults = []; // 画面に出した行動方針案（地図に表示ボタン用）
+async function sendOoa(request, points, pending) {
+  const r = await fetch("/api/ooa", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request, history: state.history.slice(-10), points, map_state: mapState() }),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+  ooaResults.push(data);
+  pending.innerHTML = renderOoa(data, ooaResults.length - 1);
+  // 第1案の地図要素を描画
+  if (data.candidates[0].map_features.length) {
+    state.aiSource.entities.removeAll();
+    drawFeatures(data.candidates[0].map_features, ++turn);
+  }
+  const top = data.candidates.slice(0, 3).map((c) => `第${c.position}案 ${c.title}（得点${c.borda}）`);
+  state.history.push({ role: "user", content: `[行動方針案の検討] ${request}` }, { role: "assistant", content: JSON.stringify({ ooa_ranking: top, decided_by: data.consensus }) });
+}
+
 let turn = 0;
 async function send() {
   const request = $("#req").value.trim();
@@ -380,8 +439,15 @@ async function send() {
   const points = state.points.slice();
   addMsg("user", esc(request) + (points.length ? `<div class="pts">📍 ${points.map((p) => esc(p.label)).join("、")} を指定</div>` : ""));
   $("#req").value = "";
-  const pending = addMsg("assistant", '<span class="muted">検討中…</span>');
+  const ooa = document.querySelector('input[name="mode"]:checked')?.value === "ooa";
+  const pending = addMsg("assistant", `<span class="muted">${ooa ? "3つのAIが行動方針案を検討・投票中…" : "検討中…"}</span>`);
   try {
+    if (ooa) {
+      await sendOoa(request, points, pending);
+      clearPoints();
+      setPicking(false);
+      return;
+    }
     const r = await fetch("/api/staff-support", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -435,6 +501,15 @@ async function main() {
     setMode(state.viewer.scene.mode === Cesium.SceneMode.SCENE3D ? "2D" : "3D");
   });
   $("#messages").addEventListener("click", (e) => {
+    const btn = e.target.closest(".show-map");
+    if (btn) {
+      const c = ooaResults[Number(btn.dataset.ooa)]?.candidates[Number(btn.dataset.pos)];
+      if (c) {
+        state.aiSource.entities.removeAll();
+        drawFeatures(c.map_features, ++turn);
+      }
+      return;
+    }
     const el = e.target.closest(".feature");
     const entity = el && state.featureEntities.get(el.dataset.id);
     if (entity) {
