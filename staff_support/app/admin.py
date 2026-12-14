@@ -18,7 +18,9 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from . import ai_settings
 from .documents import ID_PATTERN, load_docs, parse_doc
+from .embeddings import get_embedder
 from .ingest import index_doc, ingest
 
 if TYPE_CHECKING:
@@ -39,6 +41,11 @@ class ConvertOut(BaseModel):
 
 class ReindexIn(BaseModel):
     recreate: bool = False
+
+class AiSettingsIn(BaseModel):
+    changes: dict = Field(default_factory=dict, description="変更する項目（API キーは変えるときだけ送る）")
+    reset: list[str] = Field(default_factory=list, description=".env の値に戻す項目")
+
 
 class SearchIn(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
@@ -93,6 +100,47 @@ def build_router(state: "State") -> APIRouter:
         if not doc.sections:
             raise HTTPException(400, "本文（## 見出し と内容）がありません")
         return doc
+
+    # ------------------------------------------------------------ 生成AI設定
+
+    @router.get("/ai-settings")
+    def get_ai_settings():
+        return ai_settings.public_view(state.settings, ai_settings.load_overrides())
+
+    def merged(changes: dict) -> tuple[dict, dict]:
+        try:
+            clean = ai_settings.validate(changes)
+        except ai_settings.SettingsError as e:
+            raise HTTPException(400, str(e)) from e
+        overrides = {**ai_settings.load_overrides(), **clean}
+        return clean, overrides
+
+    @router.put("/ai-settings")
+    def put_ai_settings(body: AiSettingsIn):
+        clean, overrides = merged(body.changes)
+        if unknown := set(body.reset) - set(ai_settings.FIELDS):
+            raise HTTPException(400, f"変更できない項目です: {sorted(unknown)}")
+        for key in body.reset:  # 画面での変更を取り消して .env の値に戻す
+            overrides.pop(key, None)
+        new = ai_settings.apply(state.base_settings, overrides)
+        try:
+            ai_settings.save_overrides(overrides)
+        except OSError as e:
+            raise HTTPException(500, f"設定を保存できません（{e.strerror}）。data/config の書き込み権限を確認してください") from e
+        old_embedder = state.embedder.name
+        state.settings = new
+        state.embedder = get_embedder(new)
+        needs_reindex = state.embedder.name != old_embedder
+        log.info("生成AI設定を更新: %s", sorted(set(clean) | set(body.reset)))
+        return {**ai_settings.public_view(new, overrides), "needs_reindex": needs_reindex}
+
+    @router.post("/ai-settings/test")
+    def test_ai_settings(body: AiSettingsIn):
+        """保存前の値でも試せるよう、入力中の変更を重ねた設定で接続テストする（保存はしない）。"""
+        _, overrides = merged(body.changes)
+        for key in body.reset:
+            overrides.pop(key, None)
+        return {"results": ai_settings.connection_test(ai_settings.apply(state.base_settings, overrides))}
 
     @router.get("/stats")
     def stats():

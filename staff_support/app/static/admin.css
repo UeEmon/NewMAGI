@@ -44,3 +44,18 @@ button:disabled { opacity: .5; }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #e8eefb; color: var(--accent); margin-right: 4px; }
 .ev { font-size: 12px; color: var(--muted); margin: 4px 0 0 12px; white-space: pre-wrap; }
 #toast { position: fixed; bottom: 16px; right: 16px; background: #1d2330; color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
+
+#tab-rag { display: flex; flex-direction: column; gap: 16px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tab { background: none; color: var(--muted); border-radius: 6px 6px 0 0; border: 1px solid transparent; border-bottom: 0; }
+.tab.active { background: #fff; color: var(--fg); border-color: var(--line); margin-bottom: -1px; font-weight: 600; }
+.ai-group { margin: 14px 0 4px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.ai-row { display: grid; grid-template-columns: 280px minmax(0, 1fr) 110px; gap: 10px; align-items: center; padding: 5px 0; }
+.ai-row > span { font-size: 13px; }
+.ai-row select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.ai-row .chg { font-size: 11px; color: #8a5a00; background: #fff4d6; border-radius: 8px; padding: 0 6px; margin-left: 4px; }
+.ai-row button.reset { padding: 3px 8px; font-size: 12px; }
+.test-table td.ok { color: #18794e; }
+.test-table td.ng { color: #b42318; }
+@media (max-width: 800px) { .ai-row { grid-template-columns: 1fr; } }
+.ai-row input[type="checkbox"] { justify-self: start; }

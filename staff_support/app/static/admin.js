@@ -197,6 +197,122 @@ async function search() {
   }
 }
 
+// ---------------------------------------------------------------- 生成AI設定
+
+const AI_GROUPS = [
+  ["接続（Microsoft Foundry）", ["llm_provider", "azure_openai_base_url", "azure_openai_api_key"]],
+  ["生成AI", ["chat_deployment", "reasoning_effort"]],
+  ["評価AI（ハルシネーション防止）", ["evaluation_enabled", "eval_deployment", "eval_reasoning_effort", "max_revisions", "eval_base_url", "eval_api_key"]],
+  ["行動方針案（3AI多数決）", ["ooa_panel", "ooa_options_per_ai"]],
+  ["RAG検索", ["embedding_provider", "embedding_deployment", "match_min_score"]],
+];
+const EFFORT_LABEL = { "": "モデル既定", none: "なし", low: "低", medium: "中", high: "高" };
+const CHOICE_LABEL = { azure: "Azure（Foundry）", mock: "モック（APIを使わない）", local: "簡易（APIを使わない）" };
+let aiView = null;
+
+function aiInput(key, spec, value) {
+  const id = `ai-${key}`;
+  if (spec.type === "enum") {
+    return `<select id="${id}">${spec.choices.map((c) => `<option value="${esc(c)}"${c === value ? " selected" : ""}>${esc(EFFORT_LABEL[c] ?? CHOICE_LABEL[c] ?? c)}</option>`).join("")}</select>`;
+  }
+  if (spec.type === "bool") return `<input id="${id}" type="checkbox"${value ? " checked" : ""} style="width:auto">`;
+  if (spec.type === "secret") return `<input id="${id}" type="password" autocomplete="new-password" placeholder="${value.set ? `設定済み（${esc(value.hint)}）・変更時のみ入力` : "未設定"}">`;
+  if (spec.type === "int") return `<input id="${id}" type="number" min="${spec.min}" max="${spec.max}" value="${esc(value)}">`;
+  if (spec.type === "float_or_none") return `<input id="${id}" type="number" step="0.01" min="${spec.min}" max="${spec.max}" value="${value ?? ""}" placeholder="既定">`;
+  return `<input id="${id}" value="${esc(value)}"${spec.type === "url" ? ' placeholder="https://<リソース名>.openai.azure.com/openai/v1/"' : ""}>`;
+}
+
+function renderAi(view) {
+  aiView = view;
+  const html = AI_GROUPS.map(([title, keys]) =>
+    `<div class="ai-group">${esc(title)}</div>` +
+    keys.map((k) => {
+      const spec = view.fields[k];
+      const changed = view.overridden.includes(k);
+      return `<label class="ai-row"><span>${esc(spec.label)}${changed ? '<span class="chg">変更</span>' : ""}</span>${aiInput(k, spec, view.values[k])}
+        <span>${changed ? `<button type="button" class="ghost reset" data-key="${k}">.env に戻す</button>` : ""}</span></label>`;
+    }).join(""),
+  ).join("");
+  $("#ai-form").innerHTML = html;
+}
+
+function aiChanges() {
+  const changes = {};
+  for (const [k, spec] of Object.entries(aiView.fields)) {
+    const el = $(`#ai-${k}`);
+    if (!el) continue;
+    let v;
+    if (spec.type === "bool") v = el.checked;
+    else if (spec.type === "int") v = Number(el.value);
+    else if (spec.type === "float_or_none") v = el.value === "" ? null : Number(el.value);
+    else v = el.value.trim();
+    if (spec.type === "secret") {
+      if (v) changes[k] = v; // 入力されたときだけ変更
+      continue;
+    }
+    const cur = aiView.values[k];
+    if (spec.type === "url" && v && !v.endsWith("/")) v += "/";
+    if (v !== cur && !(v === "" && cur === null)) changes[k] = v;
+  }
+  return changes;
+}
+
+function aiMsg(text, err = false) {
+  $("#ai-msg").textContent = text;
+  $("#ai-msg").className = `msg${err ? " err" : ""}`;
+}
+
+async function loadAi() {
+  renderAi(await api("/api/admin/ai-settings"));
+}
+
+async function saveAi(reset = []) {
+  const changes = reset.length ? {} : aiChanges();
+  if (!reset.length && !Object.keys(changes).length) return aiMsg("変更はありません");
+  try {
+    const r = await api("/api/admin/ai-settings", { method: "PUT", body: JSON.stringify({ changes, reset }) });
+    renderAi(r);
+    aiMsg(
+      (reset.length ? ".env の値に戻しました。" : `保存して反映しました（${Object.keys(changes).map((k) => aiView.fields[k].label).join("、")}）。`) +
+        (r.needs_reindex ? "埋め込みの設定が変わったため、「業務ドキュメント」タブで「全体を再索引」を実行してください。" : ""),
+      false,
+    );
+    loadStats().catch(() => {});
+  } catch (e) {
+    aiMsg(`保存できません: ${e.message}`, true);
+  }
+}
+
+async function testAi() {
+  $("#ai-test-results").innerHTML = '<p class="muted">接続テスト中…</p>';
+  try {
+    const r = await api("/api/admin/ai-settings/test", { method: "POST", body: JSON.stringify({ changes: aiChanges() }) });
+    $("#ai-test-results").innerHTML = `<table class="test-table"><thead><tr><th>対象</th><th>デプロイ</th><th>結果</th><th>時間</th><th>詳細</th></tr></thead><tbody>${r.results
+      .map((x) => `<tr><td>${esc(x.target)}</td><td>${esc(x.deployment)}</td><td class="${x.ok ? "ok" : "ng"}">${x.ok ? "✓ 成功" : "✗ 失敗"}</td><td>${x.ms}ms</td><td class="muted">${esc(x.detail)}</td></tr>`)
+      .join("")}</tbody></table>`;
+  } catch (e) {
+    $("#ai-test-results").innerHTML = `<p class="msg err">${esc(e.message)}</p>`;
+  }
+}
+
+$("#ai-save").addEventListener("click", () => saveAi());
+$("#ai-test").addEventListener("click", testAi);
+$("#ai-form").addEventListener("click", (e) => {
+  const b = e.target.closest("button.reset");
+  if (b) {
+    e.preventDefault();
+    saveAi([b.dataset.key]);
+  }
+});
+document.querySelectorAll(".tab").forEach((t) =>
+  t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
+    $("#tab-rag").hidden = t.dataset.tab !== "rag";
+    $("#tab-ai").hidden = t.dataset.tab !== "ai";
+    if (t.dataset.tab === "ai") loadAi().catch((e) => aiMsg(e.message, true));
+  }),
+);
+
 // ---------------------------------------------------------------- 起動
 async function connect() {
   try {

@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from openai import OpenAIError
 from pydantic import BaseModel, Field
 
+from . import ai_settings
 from .admin import build_router as build_admin_router
 from .azure_client import AzureConfigError
 from .config import Settings, get_settings
@@ -33,6 +34,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 
 class State:
+    base_settings: Settings
     settings: Settings
     store: VectorStore
     embedder: Embedder
@@ -54,7 +56,13 @@ def _wait_for_store(store: VectorStore, attempts: int = 30) -> None:
 
 
 def init_state(settings: Settings | None = None) -> None:
-    state.settings = settings or get_settings()
+    base = settings or get_settings()
+    state.base_settings = base
+    try:  # 管理画面（生成AI設定）で変更した値で .env の値を上書き
+        state.settings = ai_settings.apply(base, ai_settings.load_overrides())
+    except (OSError, ValueError, TypeError):
+        log.exception("生成AI設定ファイルを読めません。.env の値で起動します")
+        state.settings = base
     state.store = VectorStore(make_client(state.settings), state.settings.qdrant_collection)
     state.embedder = get_embedder(state.settings)
 
