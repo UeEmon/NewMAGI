@@ -3,18 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NewMAGI RAG管理</title>
+<title>NewMAGI 管理</title>
 <link rel="stylesheet" href="/static/admin.css">
 </head>
 <body>
 <header>
-  <h1>NewMAGI RAG管理 <a href="/" class="sub">← 幕僚支援画面へ</a></h1>
+  <h1>NewMAGI 管理 <a href="/" class="sub">← 幕僚支援画面へ</a></h1>
   <form id="login">
     <input id="token" type="password" placeholder="管理トークン（ADMIN_TOKEN）" autocomplete="current-password">
     <button type="submit">接続</button>
   </form>
 </header>
 <main hidden id="main">
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" class="tab active" data-tab="rag">業務ドキュメント（RAG）</button>
+    <button type="button" role="tab" class="tab" data-tab="ai">生成AI設定</button>
+  </nav>
+
+  <section id="tab-ai" hidden>
+    <section class="card">
+      <div class="head">
+        <h2>生成AI設定</h2>
+        <div>
+          <button id="ai-test" type="button" class="ghost" title="入力中の値で各デプロイに接続できるか確認（保存はしません）">接続テスト</button>
+          <button id="ai-save" type="button">保存して反映</button>
+        </div>
+      </div>
+      <p class="muted">保存すると再起動なしで反映されます。<b>変更</b>の付いた項目は .env より優先され、「.env に戻す」で取り消せます。APIキーは変更するときだけ入力してください（画面には表示しません）。</p>
+      <div id="ai-form"></div>
+      <p id="ai-msg" class="msg"></p>
+      <div id="ai-test-results"></div>
+    </section>
+  </section>
+
+  <div id="tab-rag">
   <section id="stats" class="bar"></section>
 
   <div class="grid">
@@ -67,6 +89,7 @@
     </div>
     <div id="results"></div>
   </section>
+  </div>
 </main>
 <p id="toast" hidden></p>
 <script src="/static/admin.js"></script>

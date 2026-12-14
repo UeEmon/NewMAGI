@@ -12,6 +12,7 @@ os.environ.update(
         "QDRANT_URL": ":memory:",
         "GYOMU_DATA_DIR": str(ROOT / "data" / "gyomu"),
         "AUTO_INGEST": "true",
+        "AI_SETTINGS_FILE": "/nonexistent/ai_settings.json",
     }
 )
 
