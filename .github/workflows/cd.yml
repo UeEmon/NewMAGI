@@ -1,0 +1,131 @@
+# CD: main への push（またはタグ v*）で、テスト後にイメージを GHCR へ配布し、配備先サーバへ反映する
+#
+# 配備（deploy ジョブ）は GitHub の Environment「production」に以下を設定したときだけ動く:
+#   Variables: DEPLOY_HOST（例: 10.0.0.10）, DEPLOY_USER（例: deploy）, DEPLOY_PATH（例: /opt/newmagi）
+#   Secrets:   DEPLOY_SSH_KEY（秘密鍵）, DEPLOY_KNOWN_HOSTS（ssh-keyscan の結果）
+# Environment に「Required reviewers」を付ければ、本番反映前に承認を挟める。
+name: CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: staff_support
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: staff_support/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  publish:
+    name: イメージを GHCR へ配布
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+      tag: ${{ steps.name.outputs.tag }}
+    steps:
+      - id: name
+        # GHCR のイメージ名は小文字のみ
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/newmagi-staff-support" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.name.outputs.image }}
+          tags: |
+            type=sha,format=short
+            type=ref,event=tag
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/build-push-action@v7
+        with:
+          context: staff_support
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: 配備先サーバへ反映
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: 配備設定の確認
+        id: check
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          if [ -z "$HOST" ]; then
+            echo "DEPLOY_HOST が未設定のため配備をスキップします（イメージの配布までは完了）" >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.skip != 'true'
+      - name: compose ファイルを転送してイメージを更新
+        if: steps.check.outputs.skip != 'true'
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+          IMAGE_TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          SSH="ssh -i ~/.ssh/id_deploy $USER@$HOST"
+          $SSH "mkdir -p '$DEPLOY_PATH'"
+          scp -i ~/.ssh/id_deploy docker-compose.yml deploy/docker-compose.prod.yml "$USER@$HOST:$DEPLOY_PATH/"
+          # .env と data/gyomu は配備先で管理する（リポジトリからは上書きしない）
+          $SSH "cd '$DEPLOY_PATH' && export IMAGE='$IMAGE' IMAGE_TAG='$IMAGE_TAG' && \
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml pull staff-support && \
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build && \
+            docker image prune -f"
+      - name: 起動確認
+        if: steps.check.outputs.skip != 'true'
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          for i in $(seq 1 20); do
+            if ssh -i ~/.ssh/id_deploy "$USER@$HOST" "cd '$DEPLOY_PATH' && docker compose exec -T staff-support \
+                python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""; then
+              echo "配備完了: $HOST" >> "$GITHUB_STEP_SUMMARY"; exit 0
+            fi
+            sleep 5
+          done
+          echo "ヘルスチェックに失敗しました" && exit 1

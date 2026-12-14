@@ -1,0 +1,31 @@
+services:
+  staff-support:
+    build: ./staff_support
+    image: newmagi/staff-support:latest
+    env_file: .env
+    # data/gyomu に書き込めるよう、ホストのユーザーと同じ UID/GID で動かす（Linux では .env に id -u / id -g の値を設定）
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      GYOMU_DATA_DIR: /data/gyomu
+    volumes:
+      # RAG管理画面（/admin）から業務ドキュメントを追加・編集するため書き込み可でマウント
+      - ./data/gyomu:/data/gyomu
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      - qdrant
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # Qdrant 同梱の管理画面（OSS）: http://localhost:6333/dashboard
+    # 外部に公開しないよう localhost のみにバインド。公開する場合は QDRANT__SERVICE__API_KEY を設定すること
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:

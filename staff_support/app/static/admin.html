@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewMAGI RAG管理</title>
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+<header>
+  <h1>NewMAGI RAG管理 <a href="/" class="sub">← 幕僚支援画面へ</a></h1>
+  <form id="login">
+    <input id="token" type="password" placeholder="管理トークン（ADMIN_TOKEN）" autocomplete="current-password">
+    <button type="submit">接続</button>
+  </form>
+</header>
+<main hidden id="main">
+  <section id="stats" class="bar"></section>
+
+  <div class="grid">
+    <section class="card">
+      <div class="head">
+        <h2>業務内容ドキュメント</h2>
+        <div>
+          <button id="new" type="button">＋ 新規登録</button>
+          <button id="reindex" type="button" class="ghost" title="data/gyomu の全ファイルを索引し直す">全体を再索引</button>
+        </div>
+      </div>
+      <table id="docs">
+        <thead><tr><th>業務ID</th><th>業務名</th><th>担当</th><th>チャンク</th><th>更新</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="editor-card" hidden>
+      <div class="head">
+        <h2 id="editor-title">新規登録</h2>
+        <label class="ghost file">📄 ファイルから取り込む（PDF・Word・Excel・PowerPoint等）
+          <input id="file" type="file" accept=".pdf,.docx,.xlsx,.xls,.pptx,.html,.htm,.csv,.txt,.md,.json,.xml">
+        </label>
+      </div>
+      <div class="form">
+        <label>業務ID<input id="f-id" placeholder="G-101"></label>
+        <label>業務名<input id="f-name" placeholder="車両運行管理"></label>
+        <label>担当部署<input id="f-dept" placeholder="総務課"></label>
+        <label>キーワード（読点・カンマ区切り）<input id="f-kw" placeholder="車両、公用車、配車"></label>
+      </div>
+      <label class="body">本文（Markdown。「## 概要」「## 主な手順」「## 関連規程・様式」「## 留意事項」の見出しを推奨）
+        <textarea id="f-body" rows="16"></textarea>
+      </label>
+      <div class="row">
+        <button id="save" type="button">保存して索引</button>
+        <button id="cancel" type="button" class="ghost">閉じる</button>
+        <span class="spacer"></span>
+        <button id="delete" type="button" class="danger" hidden>削除</button>
+      </div>
+      <p id="editor-msg" class="msg"></p>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>検索テスト</h2>
+    <p class="muted">依頼文を入れると、どの業務にマッチするかをスコアと根拠付きで確認できます（しきい値未満も表示）。</p>
+    <div class="row">
+      <input id="q" placeholder="例: 公用車の配車をお願いしたい" style="flex:1">
+      <button id="search" type="button">検索</button>
+    </div>
+    <div id="results"></div>
+  </section>
+</main>
+<p id="toast" hidden></p>
+<script src="/static/admin.js"></script>
+</body>
+</html>

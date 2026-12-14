@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewMAGI 幕僚支援</title>
+<link rel="stylesheet" href="/cesium/Widgets/widgets.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header>
+  <h1>NewMAGI 幕僚支援</h1>
+  <span id="status">接続確認中…</span>
+  <a href="/admin" class="admin-link">RAG管理</a>
+</header>
+<div id="layout">
+  <!-- 左: AIとの対話（プロンプト画面） -->
+  <section id="chat-pane" aria-label="AIとの対話">
+    <div id="messages">
+      <div class="msg system">
+        指示・相談・状況報告を入力してください。業務内容（RAG）を根拠に幕僚として対応案を作成し、
+        場所が関わる場合は右の地図に描画します。地図上の地点を指定して依頼したり、「航空写真にして」「2Dで表示」「立入制限区域を青にして」のように地図の表示を言葉で変えたりできます。
+      </div>
+    </div>
+    <div id="composer">
+      <div id="points" hidden></div>
+      <textarea id="req" rows="3" placeholder="例: 〇〇駅付近で大規模停電が発生。庁舎への影響と対応を検討せよ"></textarea>
+      <div class="row mode" role="radiogroup" aria-label="依頼の種類">
+        <label><input type="radio" name="mode" value="staff" checked> 幕僚に相談</label>
+        <label title="3つのAIが並列に行動方針案を出し、相互の順位投票で候補順を決めます"><input type="radio" name="mode" value="ooa"> 行動方針案（3AI多数決）</label>
+      </div>
+      <div class="row">
+        <button id="pick" type="button" class="ghost" aria-pressed="false" title="地図をクリックして地点を指定">📍 地点を指定</button>
+        <button id="reset" type="button" class="ghost" title="対話と地図をリセット">新しい対話</button>
+        <span class="spacer"></span>
+        <button id="send" type="button">送信 <span class="kbd">Ctrl+Enter</span></button>
+      </div>
+    </div>
+  </section>
+  <!-- 右: GIS（CesiumJS 3D） -->
+  <section id="map-pane" aria-label="地図">
+    <div id="globe"></div>
+    <div id="map-tools">
+      <button id="morph" type="button" title="2D / 3D 切替">2D</button>
+      <button id="fit" type="button" title="描画した要素の全体を表示">全体表示</button>
+      <button id="clear" type="button" title="AIが描画した要素を消す">描画クリア</button>
+    </div>
+    <div id="legend">
+      <span><i style="background:#e5484d"></i>危険</span>
+      <span><i style="background:#3e63dd"></i>対象</span>
+      <span><i style="background:#30a46c"></i>拠点</span>
+      <span><i style="background:#f76b15"></i>経路</span>
+      <span><i style="background:#8e8c99"></i>その他</span>
+    </div>
+    <div id="map-msg" hidden></div>
+  </section>
+</div>
+<script src="/cesium/Cesium.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
