@@ -1,0 +1,7 @@
+# 本番（配備先サーバ）用の上書き設定。CD が GHCR のイメージを使って起動する。
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d
+# （CD では配備先の同じフォルダにコピーされる）
+services:
+  staff-support:
+    image: ${IMAGE:-ghcr.io/ueemon/newmagi-staff-support}:${IMAGE_TAG:-latest}
+    build: !reset null
