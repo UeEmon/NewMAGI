@@ -105,6 +105,19 @@ keywords: [異動, 転勤, 発令]
 - `CESIUM_ION_TOKEN` を設定すると、地形の起伏（Cesium World Terrain）と 3D 建物（OSM Buildings）を表示でき、
   対話から「建物を表示して」「地形を表示して」で切り替えられます
 
+### 端末の Docker Desktop に配備（当面の配備先）
+
+```bash
+git clone https://github.com/UeEmon/NewMAGI.git && cd NewMAGI
+./deploy/local.sh            # CD が GHCR に配布した最新イメージを取得して起動
+./deploy/local.sh --build    # 手元のソースからビルドして起動する場合
+./deploy/local.sh --down     # 停止
+```
+
+`.env` が無ければモック動作（APIキー不要）の設定で作成し、管理画面のトークンを表示します。
+main にマージされるたびに CD が amd64 / arm64（Apple Silicon）のイメージを配布するので、
+端末で `./deploy/local.sh` を再実行すれば最新版に更新されます。
+
 ### CI/CD（GitHub Actions）
 
 | ワークフロー | タイミング | 内容 |
